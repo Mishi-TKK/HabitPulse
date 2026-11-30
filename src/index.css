@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@keyframes dance {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-14px) rotate(-14deg) scale(1.18);
+  }
+  50% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  75% {
+    transform: translateY(-14px) rotate(14deg) scale(1.18);
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) translateY(20px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes blobDrift {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  33% {
+    transform: translate(45px, -35px) scale(1.12);
+  }
+  66% {
+    transform: translate(-30px, 30px) scale(0.94);
+  }
+}
+
+@keyframes floatRise {
+  0% {
+    transform: translateY(108vh) translateX(0px) rotate(0deg) scale(0.85);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(50vh) translateX(28px) rotate(14deg) scale(1.05);
+  }
+  88% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(-14vh) translateX(-20px) rotate(-14deg) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.15;
+    transform: scale(0.8) rotate(0deg);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.25) rotate(20deg);
+  }
+}
+
+.animate-dance {
+  display: inline-block;
+  animation: dance 0.6s ease-in-out infinite;
+}
+
+.animate-dance-delayed {
+  display: inline-block;
+  animation: dance 0.6s ease-in-out 0.16s infinite;
+}
+
+.animate-pop-in {
+  animation: popIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float {
+  display: inline-block;
+  animation: floatSlow 2.6s ease-in-out infinite;
+}
+
+.animate-blob {
+  animation: blobDrift 16s ease-in-out infinite;
+}
+
+.animate-blob-slow {
+  animation: blobDrift 22s ease-in-out -6s infinite reverse;
+}
+
+.animate-rise {
+  animation-name: floatRise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.animate-twinkle {
+  animation: twinkle 3.6s ease-in-out infinite;
+}
