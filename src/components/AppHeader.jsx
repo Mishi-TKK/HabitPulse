@@ -116,11 +116,18 @@ export default function AppHeader({
             type="button"
             onClick={onRequestNotifications}
             disabled={notificationPermission === 'granted'}
+            title={
+              notificationPermission === 'granted'
+                ? 'Desktop notifications enabled'
+                : notificationPermission === 'denied'
+                ? 'Browser desktop alerts are off — in-app popups & bell chimes still work!'
+                : 'Enable desktop notifications for reminders'
+            }
             className={`pulse-btn group inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold shadow-xs ${
               notificationPermission === 'granted'
                 ? 'bg-emerald-100/90 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 cursor-default'
                 : notificationPermission === 'denied'
-                ? 'bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 cursor-pointer'
+                ? 'border border-[#e6dac8] bg-[#faf5ec]/90 text-slate-700 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 cursor-default'
                 : 'bg-[#faf5ec]/90 text-violet-700 hover:bg-[#fffcf7] border border-[#e6dac8] dark:bg-slate-900 dark:text-violet-300 dark:border-violet-800 cursor-pointer'
             }`}
           >
@@ -129,13 +136,13 @@ export default function AppHeader({
               {notificationPermission === 'granted'
                 ? 'Alerts On'
                 : notificationPermission === 'denied'
-                ? 'Blocked'
+                ? 'In-App Alerts'
                 : 'Enable Alerts'}
             </span>
           </button>
         )}
 
-        {speechSupported && (
+        {speechSupported ? (
           <div className="relative" ref={menuRef}>
             <button
               type="button"
@@ -155,7 +162,7 @@ export default function AppHeader({
             </button>
 
             {voiceMenuOpen && (
-              <div className="animate-pop-in absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-[#e6dac8] bg-[#faf5ec] p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900 space-y-3.5">
+              <div className="animate-pop-in fixed left-4 right-4 mt-2 sm:absolute sm:left-auto sm:right-0 sm:w-80 rounded-2xl border border-[#e6dac8] bg-[#faf5ec] p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900 space-y-3.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Reminder Audio
@@ -255,6 +262,14 @@ export default function AppHeader({
               </div>
             )}
           </div>
+        ) : (
+          <span
+            title="Privacy browsers disable spoken voice; Bell chimes are active!"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#e6dac8] bg-[#faf5ec]/90 px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300"
+          >
+            <span>🔔</span>
+            <span>Bells Mode</span>
+          </span>
         )}
 
         <button

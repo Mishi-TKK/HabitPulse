@@ -289,8 +289,8 @@ export default function HabitCard({
           : `border-[#e6dac8] bg-[#faf5ec]/90 ${style.ring} dark:border-slate-800 dark:bg-slate-900/90`
       }`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => onToggle(habit.id)}
@@ -320,7 +320,7 @@ export default function HabitCard({
             <span className="emoji-hover">{habit.emoji || '✨'}</span>
           </button>
 
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h3
               className={`truncate text-sm sm:text-base font-bold transition-colors ${
                 isCompletedToday
@@ -331,7 +331,7 @@ export default function HabitCard({
               {habit.title}
             </h3>
 
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
               {habit.scheduledTime && (
                 <button
                   type="button"
@@ -341,7 +341,7 @@ export default function HabitCard({
                       ? 'Reminders ON (click to turn off)'
                       : 'Reminders OFF (click to turn on)'
                   }
-                  className={`pulse-btn inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold cursor-pointer ${
+                  className={`pulse-btn whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold cursor-pointer ${
                     habit.reminderEnabled
                       ? 'bg-violet-100/90 text-violet-800 hover:bg-violet-200 dark:bg-violet-950/70 dark:text-violet-200'
                       : 'bg-[#ede3d4] text-slate-600 hover:bg-[#e4d7c4] dark:bg-slate-800 dark:text-slate-400'
@@ -353,7 +353,7 @@ export default function HabitCard({
               )}
 
               <span
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-bold transition-transform hover:scale-105 ${
+                className={`whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-bold transition-transform hover:scale-105 ${
                   streak > 0
                     ? 'bg-gradient-to-r from-amber-100 to-orange-100 text-orange-800 dark:from-amber-950/80 dark:to-orange-950/60 dark:text-amber-300'
                     : 'bg-[#ede3d4] text-slate-600 dark:bg-slate-800 dark:text-slate-400'
@@ -367,22 +367,23 @@ export default function HabitCard({
                   type="button"
                   onClick={toggleFreezePrompt}
                   title="Streak is frozen! Click to unfreeze"
-                  className="pulse-btn inline-flex items-center gap-1 rounded-lg bg-sky-200/80 px-2 py-0.5 font-bold text-sky-900 hover:bg-sky-300/80 dark:bg-sky-900/70 dark:text-sky-200 cursor-pointer"
+                  className="pulse-btn whitespace-nowrap inline-flex items-center gap-1 rounded-lg bg-sky-200/80 px-2 py-0.5 font-bold text-sky-900 hover:bg-sky-300/80 dark:bg-sky-900/70 dark:text-sky-200 cursor-pointer"
                 >
-                  <span className="emoji-hover">🧊</span> Frozen (Click to Unfreeze)
+                  <span className="emoji-hover">🧊</span> Frozen
                 </button>
               )}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        {/* Action Buttons: Clean bottom row on mobile, right-aligned on desktop */}
+        <div className="flex items-center justify-end gap-2 sm:gap-1 shrink-0 border-t border-[#e6dac8]/70 pt-2.5 sm:border-t-0 sm:pt-0 dark:border-slate-800/80">
           {!isCompletedToday && (
             <button
               type="button"
               onClick={() => onStartTimer(habit, 5)}
               title="Start Mini Focus Timer"
-              className="pulse-btn rounded-xl px-1.5 sm:px-2 py-2 text-xs font-bold text-slate-500 hover:bg-violet-100/70 hover:text-violet-700 dark:text-slate-400 dark:hover:bg-violet-950/50 dark:hover:text-violet-300 cursor-pointer"
+              className="pulse-btn rounded-xl px-2.5 py-1.5 sm:px-2 sm:py-2 text-xs font-bold text-slate-500 hover:bg-violet-100/70 hover:text-violet-700 dark:text-slate-400 dark:hover:bg-violet-950/50 dark:hover:text-violet-300 cursor-pointer"
             >
               <span className="emoji-hover">⏱️</span>
             </button>
@@ -392,7 +393,7 @@ export default function HabitCard({
             type="button"
             onClick={toggleFreezePrompt}
             title={isFrozen ? 'Unfreeze streak' : 'Freeze streak while away'}
-            className={`pulse-btn rounded-xl px-1.5 sm:px-2 py-2 text-xs font-bold cursor-pointer ${
+            className={`pulse-btn rounded-xl px-2.5 py-1.5 sm:px-2 sm:py-2 text-xs font-bold cursor-pointer ${
               isFrozen || showFreezePrompt
                 ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
                 : 'text-slate-500 hover:bg-sky-100/70 hover:text-sky-700 dark:text-slate-400 dark:hover:bg-sky-950/40'
@@ -405,7 +406,7 @@ export default function HabitCard({
             type="button"
             onClick={openChallengePanel}
             title="Reschedule, Pause, Graduate, or Get Tips"
-            className={`pulse-btn rounded-xl px-1.5 sm:px-2 py-2 text-xs font-bold cursor-pointer ${
+            className={`pulse-btn rounded-xl px-2.5 py-1.5 sm:px-2 sm:py-2 text-xs font-bold cursor-pointer ${
               showChallengePanel
                 ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
                 : 'text-slate-500 hover:bg-amber-100/70 hover:text-amber-700 dark:text-slate-400 dark:hover:bg-amber-950/40'
@@ -419,7 +420,7 @@ export default function HabitCard({
             onClick={openEditor}
             aria-label={`Edit habit "${habit.title}"`}
             title="Edit habit & emoji"
-            className="pulse-btn rounded-xl px-1.5 sm:px-2 py-2 text-xs font-bold text-slate-500 hover:bg-violet-100/70 hover:text-violet-700 dark:text-slate-400 dark:hover:bg-violet-950/50 dark:hover:text-violet-300 cursor-pointer"
+            className="pulse-btn rounded-xl px-2.5 py-1.5 sm:px-2 sm:py-2 text-xs font-bold text-slate-500 hover:bg-violet-100/70 hover:text-violet-700 dark:text-slate-400 dark:hover:bg-violet-950/50 dark:hover:text-violet-300 cursor-pointer"
           >
             <span className="emoji-hover">✏️</span>
           </button>
@@ -428,7 +429,7 @@ export default function HabitCard({
             type="button"
             onClick={handleDeleteClick}
             aria-label={`Remove habit "${habit.title}"`}
-            className={`pulse-btn rounded-xl px-1.5 sm:px-2 py-2 text-xs font-bold cursor-pointer ${
+            className={`pulse-btn rounded-xl px-2.5 py-1.5 sm:px-2 sm:py-2 text-xs font-bold cursor-pointer ${
               confirmDelete
                 ? 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm'
                 : 'text-slate-500 hover:bg-rose-100/70 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400'
