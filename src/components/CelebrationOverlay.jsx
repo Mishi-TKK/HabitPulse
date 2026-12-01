@@ -9,7 +9,7 @@ const CONFETTI_COLORS = [
   '#fb5607',
 ];
 
-export default function CelebrationOverlay({ celebration }) {
+export default function CelebrationOverlay({ celebration, userName }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -23,7 +23,6 @@ export default function CelebrationOverlay({ celebration }) {
     canvas.height = window.innerHeight;
 
     const particles = Array.from({ length: 160 }, (_, idx) => {
-      // Launch from two side cannons + center burst
       const originX =
         idx % 3 === 0
           ? canvas.width * 0.25
@@ -101,7 +100,7 @@ export default function CelebrationOverlay({ celebration }) {
         key={celebration.id}
         className="animate-pop-in relative rounded-3xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-amber-500 p-1 shadow-2xl shadow-fuchsia-500/40"
       >
-        <div className="rounded-[22px] bg-white/95 px-9 py-7 text-center backdrop-blur-md dark:bg-slate-900/95">
+        <div className="rounded-[22px] bg-[#faf5ec]/95 px-9 py-7 text-center backdrop-blur-md dark:bg-slate-900/95">
           <div className="mb-3 flex items-center justify-center gap-3 text-5xl">
             <span className="animate-dance">💃</span>
             <span className="animate-dance-delayed">🎉</span>
@@ -109,7 +108,7 @@ export default function CelebrationOverlay({ celebration }) {
             <span className="animate-dance-delayed">🕺</span>
           </div>
           <h3 className="text-2xl font-black bg-gradient-to-r from-emerald-500 via-teal-500 to-violet-600 bg-clip-text text-transparent">
-            Well Done You did it!
+            {userName ? `Well Done ${userName}, You did it!` : 'Well Done You did it!'}
           </h3>
           <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3.5 py-1 text-sm font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
             <span>{celebration.emoji}</span>

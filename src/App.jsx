@@ -5,7 +5,7 @@ import HabitForm from './components/HabitForm';
 import HabitList from './components/HabitList';
 import CelebrationOverlay from './components/CelebrationOverlay';
 import ReminderBanner from './components/ReminderBanner';
-import { getLocalDateString, getReminderMinutesLeft } from './utils/dateUtils';
+import { getLocalDateString, getReminderTiming } from './utils/dateUtils';
 import { loadHabits, loadSettings, saveHabits, saveSettings } from './utils/storage';
 
 const FLOATING_BG_ITEMS = [
@@ -31,11 +31,33 @@ const TWINKLE_STARS = [
   { top: '42%', left: '94%', delay: '1.8s' },
 ];
 
+const ENCOURAGING_PHRASES = [
+  (title, name) =>
+    name
+      ? `Hey ${name}! It's time for ${title}! Yay, let's do this!`
+      : `Hey! It's time for ${title}! Yay, let's do this!`,
+  (title, name) =>
+    name
+      ? `Yay ${name}! It's time for ${title}! Let's crush it today!`
+      : `Yay! It's time for ${title}! Let's crush it today!`,
+  (title, name) =>
+    name
+      ? `Woohoo ${name}! Time for ${title}! Let's go, you've got this!`
+      : `Woohoo! Time for ${title}! Let's go, you've got this!`,
+];
+
+const STYLE_CONFIG = {
+  energetic: { rate: 1.06, pitch: 1.05 },
+  warm: { rate: 0.98, pitch: 1.02 },
+  calm: { rate: 0.9, pitch: 0.98 },
+};
+
 function playCelebrationSound() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
     const notes = [523.25, 659.25, 783.99, 1046.5];
 
     notes.forEach((freq, i) => {
@@ -51,14 +73,119 @@ function playCelebrationSound() {
       osc.stop(ctx.currentTime + i * 0.08 + 0.32);
     });
   } catch {
-    // Ignore audio errors if blocked by browser
+    // Ignore audio errors
+  }
+}
+
+function playReminderBell(isFinal = false) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const rings = isFinal ? [0, 0.28, 0.56] : [0, 0.3];
+    rings.forEach((delay) => {
+      [880, 1318.5].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+        gain.gain.setValueAtTime(idx === 0 ? 0.18 : 0.09, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.48);
+      });
+    });
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+function pickBestVoice(voices, preferredName) {
+  if (!voices.length) return null;
+  if (preferredName) {
+    const exact = voices.find((v) => v.name === preferredName);
+    if (exact) return exact;
+  }
+
+  const english = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+  const pool = english.length ? english : voices;
+
+  const preferredKeywords = [
+    'Natural',
+    'Online',
+    'Sonia',
+    'Libby',
+    'Aria',
+    'Jenny',
+    'Google UK English Female',
+    'Google US English',
+    'Samantha',
+    'Ava',
+    'Serena',
+    'Karen',
+    'Daniel',
+  ];
+
+  for (const kw of preferredKeywords) {
+    const match = pool.find((v) => v.name.includes(kw));
+    if (match) return match;
+  }
+
+  return pool.find((v) => !v.name.toLowerCase().includes('espeak')) || pool[0];
+}
+
+function speakReminder(text, voices, preferredName, voiceStyle = 'energetic') {
+  try {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+
+    const currentVoices = voices.length ? voices : window.speechSynthesis.getVoices();
+    const chosenVoice = pickBestVoice(currentVoices, preferredName);
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    if (chosenVoice) {
+      utterance.voice = chosenVoice;
+    }
+
+    const cfg = STYLE_CONFIG[voiceStyle] || STYLE_CONFIG.energetic;
+    const isNeural = chosenVoice && /natural|online|google|neural/i.test(chosenVoice.name);
+    utterance.rate = cfg.rate;
+    utterance.pitch = isNeural ? 1.0 : cfg.pitch;
+    utterance.volume = 1;
+
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Ignore speech errors
+  }
+}
+
+function stopSpeech() {
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // Ignore
   }
 }
 
 export default function App() {
+  const initialSettings = useRef(loadSettings());
   const [habits, setHabits] = useState(() => loadHabits());
-  const [theme, setTheme] = useState(() => loadSettings().theme);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [theme, setTheme] = useState(() => initialSettings.current.theme);
+  const [soundEnabled, setSoundEnabled] = useState(() => initialSettings.current.soundEnabled);
+  const [voiceEnabled, setVoiceEnabled] = useState(() => initialSettings.current.voiceEnabled);
+  const [voiceName, setVoiceName] = useState(() => initialSettings.current.voiceName);
+  const [voiceStyle, setVoiceStyle] = useState(() => initialSettings.current.voiceStyle);
+  const [userName, setUserName] = useState(() => initialSettings.current.userName);
+  const [nameInput, setNameInput] = useState('');
+  const [hideNamePrompt, setHideNamePrompt] = useState(false);
+
+  const [availableVoices, setAvailableVoices] = useState([]);
   const [celebration, setCelebration] = useState(null);
   const [activeAlert, setActiveAlert] = useState(null);
   const [notificationPermission, setNotificationPermission] = useState(() => {
@@ -68,26 +195,112 @@ export default function App() {
     return Notification.permission;
   });
 
+  const speechSupported =
+    typeof window !== 'undefined' && 'speechSynthesis' in window;
+
   const habitsRef = useRef(habits);
+  const soundEnabledRef = useRef(soundEnabled);
+  const voiceEnabledRef = useRef(voiceEnabled);
+  const voiceNameRef = useRef(voiceName);
+  const voiceStyleRef = useRef(voiceStyle);
+  const userNameRef = useRef(userName);
+  const availableVoicesRef = useRef(availableVoices);
   const celebrationTimerRef = useRef(null);
 
   useEffect(() => {
-    habitsRef.current = habits;
-    saveHabits(habits);
-  }, [habits]);
+    if (!speechSupported) return;
+
+    const updateVoices = () => {
+      const all = window.speechSynthesis.getVoices();
+      const english = all.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+      const list = english.length ? english : all;
+      setAvailableVoices(list);
+      availableVoicesRef.current = list;
+    };
+
+    updateVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', updateVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', updateVoices);
+    };
+  }, [speechSupported]);
 
   useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+    voiceEnabledRef.current = voiceEnabled;
+    voiceNameRef.current = voiceName;
+    voiceStyleRef.current = voiceStyle;
+    userNameRef.current = userName;
+
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
-    saveSettings({ theme });
-  }, [theme]);
+    saveSettings({ theme, soundEnabled, voiceEnabled, voiceName, voiceStyle, userName });
+  }, [theme, soundEnabled, voiceEnabled, voiceName, voiceStyle, userName]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const handleToggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (!next) stopSpeech();
+      return next;
+    });
+  };
+
+  const handleToggleVoice = () => {
+    const nameGreeting = userNameRef.current ? ` ${userNameRef.current}` : '';
+    if (!soundEnabled) {
+      setSoundEnabled(true);
+      setVoiceEnabled(true);
+      speakReminder(
+        `Hey${nameGreeting}! Voice reminders are on! Yay, let's do this!`,
+        availableVoicesRef.current,
+        voiceNameRef.current,
+        voiceStyleRef.current
+      );
+      return;
+    }
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        speakReminder(
+          `Hey${nameGreeting}! Voice reminders are on! Yay, let's do this!`,
+          availableVoicesRef.current,
+          voiceNameRef.current,
+          voiceStyleRef.current
+        );
+      } else {
+        stopSpeech();
+      }
+      return next;
+    });
+  };
+
+  const handlePreviewVoice = (chosenName, chosenStyle) => {
+    if (!soundEnabled) setSoundEnabled(true);
+    if (!voiceEnabled) setVoiceEnabled(true);
+    const sampleTitle = habits[0]?.title || 'Martial Arts';
+    const namePart = userName ? ` ${userName}` : '';
+    speakReminder(
+      `Hey${namePart}! It's time for ${sampleTitle}! Yay, let's do this!`,
+      availableVoicesRef.current,
+      chosenName,
+      chosenStyle
+    );
+  };
+
+  const handleSaveNamePrompt = (e) => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (!trimmed) return;
+    setUserName(trimmed);
+    setNameInput('');
   };
 
   const handleRequestNotifications = async () => {
@@ -102,26 +315,93 @@ export default function App() {
 
   const checkReminders = useCallback(() => {
     const now = new Date();
+    const nowMs = now.getTime();
     const todayStr = getLocalDateString(now);
     const currentHabits = habitsRef.current;
+    const currentName = userNameRef.current;
 
-    const triggeredIds = new Set();
+    const updatesById = new Map();
 
     for (const habit of currentHabits) {
       if (!habit.reminderEnabled || !habit.scheduledTime) continue;
       if (habit.completedDates.includes(todayStr)) continue;
-      if (habit.lastNotifiedDate === todayStr) continue;
 
-      const minutesLeft = getReminderMinutesLeft(habit.scheduledTime, now);
-      if (minutesLeft !== null) {
-        triggeredIds.add(habit.id);
+      const timing = getReminderTiming(habit.scheduledTime, now);
+      if (!timing) continue;
+      const { diffMs } = timing;
 
-        if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification(`${habit.emoji || '⏰'} Habit Reminder`, {
-            body: `"${habit.title}" starts in ${minutesLeft} ${
-              minutesLeft === 1 ? 'minute' : 'minutes'
-            }!`,
-          });
+      const prevProgress =
+        habit.reminderProgress?.date === todayStr
+          ? habit.reminderProgress
+          : { date: todayStr, sent15: false, sent5: false, sentNow: false, snoozeUntil: null };
+
+      let stage = null;
+      let nextProgress = { ...prevProgress };
+
+      const fiveMinMs = 5 * 60 * 1000;
+      const fifteenMinMs = 15 * 60 * 1000;
+      const finalGraceMs = -2 * 60 * 1000;
+
+      if (diffMs <= 0 && diffMs >= finalGraceMs && !prevProgress.sentNow) {
+        stage = 'final';
+        nextProgress.sentNow = true;
+        nextProgress.snoozeUntil = null;
+      } else if (diffMs > 0 && diffMs <= fiveMinMs && !prevProgress.sent5) {
+        stage = '5m';
+        nextProgress.sent5 = true;
+        nextProgress.snoozeUntil = null;
+      } else if (
+        diffMs > 0 &&
+        prevProgress.snoozeUntil &&
+        nowMs >= prevProgress.snoozeUntil
+      ) {
+        stage = 'snooze';
+        nextProgress.snoozeUntil = null;
+      } else if (diffMs > fiveMinMs && diffMs <= fifteenMinMs && !prevProgress.sent15) {
+        stage = '15m';
+        nextProgress.sent15 = true;
+      }
+
+      if (stage) {
+        updatesById.set(habit.id, nextProgress);
+
+        const minutesLeft = Math.max(1, Math.ceil(diffMs / 60000));
+        const isFinal = stage === 'final';
+
+        if (soundEnabledRef.current) {
+          playReminderBell(isFinal);
+          if (isFinal && voiceEnabledRef.current) {
+            const pickPhrase =
+              ENCOURAGING_PHRASES[Math.floor(Math.random() * ENCOURAGING_PHRASES.length)];
+            setTimeout(() => {
+              speakReminder(
+                pickPhrase(habit.title, currentName),
+                availableVoicesRef.current,
+                voiceNameRef.current,
+                voiceStyleRef.current
+              );
+            }, 700);
+          }
+        }
+
+        try {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            const greet = currentName ? `Hey ${currentName}! ` : 'Hey! ';
+            const notifTitle = isFinal
+              ? `🎉 ${greet}It's time for ${habit.title}!`
+              : `${habit.emoji || '⏰'} ${
+                  stage === '5m' ? `${greet}5-Minute Warning!` : `${greet}Habit Reminder`
+                }`;
+            const notifBody = isFinal
+              ? `Yay, let's do this! Time to start "${habit.title}"!`
+              : `"${habit.title}" starts in ${minutesLeft} ${
+                  minutesLeft === 1 ? 'minute' : 'minutes'
+                }!`;
+
+            new Notification(notifTitle, { body: notifBody });
+          }
+        } catch {
+          // Safe fallback
         }
 
         setActiveAlert({
@@ -129,24 +409,53 @@ export default function App() {
           title: habit.title,
           emoji: habit.emoji || '⏰',
           minutesLeft,
+          stage,
         });
       }
     }
 
-    if (triggeredIds.size > 0) {
+    if (updatesById.size > 0) {
       setHabits((prev) =>
         prev.map((h) =>
-          triggeredIds.has(h.id) ? { ...h, lastNotifiedDate: todayStr } : h
+          updatesById.has(h.id)
+            ? { ...h, reminderProgress: updatesById.get(h.id) }
+            : h
         )
       );
     }
   }, []);
 
   useEffect(() => {
+    habitsRef.current = habits;
+    saveHabits(habits);
     checkReminders();
-    const intervalId = setInterval(checkReminders, 30000);
+  }, [habits, checkReminders]);
+
+  useEffect(() => {
+    const intervalId = setInterval(checkReminders, 10000);
     return () => clearInterval(intervalId);
   }, [checkReminders]);
+
+  const handleSnoozeReminder = (habitId) => {
+    stopSpeech();
+    const todayStr = getLocalDateString();
+    const snoozeUntil = Date.now() + 5 * 60 * 1000;
+
+    setHabits((prev) =>
+      prev.map((habit) => {
+        if (habit.id !== habitId) return habit;
+        const baseProgress =
+          habit.reminderProgress?.date === todayStr
+            ? habit.reminderProgress
+            : { date: todayStr, sent15: true, sent5: false, sentNow: false, snoozeUntil: null };
+        return {
+          ...habit,
+          reminderProgress: { ...baseProgress, snoozeUntil },
+        };
+      })
+    );
+    setActiveAlert(null);
+  };
 
   const handleAddHabit = ({ title, emoji, color, scheduledTime, reminderEnabled }) => {
     const newHabit = {
@@ -158,14 +467,23 @@ export default function App() {
       reminderEnabled,
       createdAt: getLocalDateString(),
       completedDates: [],
-      lastNotifiedDate: null,
+      reminderProgress: null,
     };
     setHabits((prev) => [newHabit, ...prev]);
-    setTimeout(checkReminders, 100);
+  };
+
+  const handleUpdateHabit = (id, updates) => {
+    setHabits((prev) =>
+      prev.map((habit) => (habit.id === id ? { ...habit, ...updates } : habit))
+    );
   };
 
   const handleDeleteHabit = (id) => {
     setHabits((prev) => prev.filter((habit) => habit.id !== id));
+    if (activeAlert?.habitId === id) {
+      stopSpeech();
+      setActiveAlert(null);
+    }
   };
 
   const handleToggleHabit = (id) => {
@@ -189,6 +507,10 @@ export default function App() {
     );
 
     if (isCheckingOn) {
+      if (activeAlert?.habitId === id) {
+        stopSpeech();
+        setActiveAlert(null);
+      }
       if (soundEnabled) {
         playCelebrationSound();
       }
@@ -207,15 +529,12 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-violet-50 via-rose-50/70 to-amber-50/80 dark:from-slate-950 dark:via-indigo-950/70 dark:to-fuchsia-950/40 transition-colors duration-300">
-      {/* Animated Floating Background Layer */}
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#efe5d8] via-[#f1e4dc] to-[#e8dfee] dark:from-slate-950 dark:via-indigo-950/70 dark:to-fuchsia-950/40 transition-colors duration-300">
       <div className="pointer-events-none fixed inset-0 overflow-hidden select-none z-0" aria-hidden="true">
-        {/* Drifting Ambient Color Blobs */}
-        <div className="animate-blob absolute -top-24 -left-24 h-96 w-96 rounded-full bg-fuchsia-300/35 blur-3xl dark:bg-fuchsia-700/20" />
-        <div className="animate-blob-slow absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-amber-300/35 blur-3xl dark:bg-indigo-600/20" />
-        <div className="animate-blob absolute -bottom-24 left-1/3 h-80 w-80 rounded-full bg-sky-300/30 blur-3xl dark:bg-violet-700/20" />
+        <div className="animate-blob absolute -top-24 -left-24 h-96 w-96 rounded-full bg-rose-300/30 blur-3xl dark:bg-fuchsia-700/20" />
+        <div className="animate-blob-slow absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-amber-300/30 blur-3xl dark:bg-indigo-600/20" />
+        <div className="animate-blob absolute -bottom-24 left-1/3 h-80 w-80 rounded-full bg-violet-300/25 blur-3xl dark:bg-violet-700/20" />
 
-        {/* Rising Playful Emojis & Bubbles */}
         {FLOATING_BG_ITEMS.map((item, idx) => (
           <span
             key={idx}
@@ -230,7 +549,6 @@ export default function App() {
           </span>
         ))}
 
-        {/* Twinkling Stars */}
         {TWINKLE_STARS.map((star, idx) => (
           <span
             key={`star-${idx}`}
@@ -239,7 +557,7 @@ export default function App() {
               left: star.left,
               animationDelay: star.delay,
             }}
-            className="animate-twinkle absolute text-xl text-amber-400 dark:text-amber-300"
+            className="animate-twinkle absolute text-xl text-amber-500/80 dark:text-amber-300"
           >
             ✦
           </span>
@@ -248,15 +566,70 @@ export default function App() {
 
       <main className="relative z-10 mx-auto max-w-3xl px-4 py-8 sm:px-6 space-y-6">
         <AppHeader
+          userName={userName}
+          onSaveUserName={setUserName}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           soundEnabled={soundEnabled}
-          onToggleSound={() => setSoundEnabled((s) => !s)}
+          onToggleSound={handleToggleSound}
+          voiceEnabled={voiceEnabled}
+          onToggleVoice={handleToggleVoice}
+          speechSupported={speechSupported}
+          availableVoices={availableVoices}
+          selectedVoiceName={voiceName}
+          onSelectVoice={setVoiceName}
+          voiceStyle={voiceStyle}
+          onChangeVoiceStyle={setVoiceStyle}
+          onPreviewVoice={handlePreviewVoice}
           notificationPermission={notificationPermission}
           onRequestNotifications={handleRequestNotifications}
         />
 
-        <WeeklyProgressVisualizer habits={habits} />
+        {!userName && !hideNamePrompt && (
+          <form
+            onSubmit={handleSaveNamePrompt}
+            className="animate-pop-in flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#e6dac8] bg-[#faf5ec]/90 px-4 py-3 shadow-md backdrop-blur-md dark:border-violet-800 dark:bg-slate-900/90"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="text-2xl emoji-hover">👋</span>
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  What would you like to be called?
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  We&apos;ll cheer you on by name when your habit reminders ring!
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="e.g., Mishi"
+                maxLength={30}
+                className="w-36 sm:w-40 rounded-xl border border-[#dfd2be] bg-[#f4ede2] px-3 py-1.5 text-sm font-medium text-slate-900 placeholder-slate-400 focus:border-violet-500 focus:bg-[#fffcf7] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
+              />
+              <button
+                type="submit"
+                className="pulse-btn rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs cursor-pointer"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setHideNamePrompt(true)}
+                aria-label="Skip name setup"
+                className="pulse-btn rounded-xl px-2 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </form>
+        )}
+
+        <WeeklyProgressVisualizer habits={habits} userName={userName} />
 
         <HabitForm
           onAddHabit={handleAddHabit}
@@ -267,12 +640,22 @@ export default function App() {
         <HabitList
           habits={habits}
           onToggleHabit={handleToggleHabit}
+          onUpdateHabit={handleUpdateHabit}
           onDeleteHabit={handleDeleteHabit}
         />
       </main>
 
-      <CelebrationOverlay celebration={celebration} />
-      <ReminderBanner alert={activeAlert} onDismiss={() => setActiveAlert(null)} />
+      <CelebrationOverlay celebration={celebration} userName={userName} />
+      <ReminderBanner
+        alert={activeAlert}
+        userName={userName}
+        onSnooze={handleSnoozeReminder}
+        onComplete={handleToggleHabit}
+        onDismiss={() => {
+          stopSpeech();
+          setActiveAlert(null);
+        }}
+      />
     </div>
   );
 }

@@ -1,14 +1,22 @@
 import { getLast7Days, getLocalDateString } from '../utils/dateUtils';
 
-function getDailyMood(percentage, totalHabits) {
-  if (totalHabits === 0) return { emoji: '🌱', label: 'Add a habit below to start your adventure!' };
-  if (percentage === 100) return { emoji: '👑', label: 'CRUSHED IT! Every habit done today!' };
-  if (percentage >= 60) return { emoji: '🚀', label: 'You are flying! Keep that momentum going!' };
-  if (percentage > 0) return { emoji: '🔥', label: 'Awesome start! Keep knocking them out!' };
-  return { emoji: '☀️', label: 'Fresh day! Ready to score your first win?' };
+function getDailyMood(percentage, totalHabits, userName) {
+  const namePart = userName ? `, ${userName}` : '';
+  if (totalHabits === 0) {
+    return {
+      emoji: '🌱',
+      label: userName
+        ? `Welcome ${userName}! Add a habit below to start your streak!`
+        : 'Add a habit below to start your adventure!',
+    };
+  }
+  if (percentage === 100) return { emoji: '👑', label: `CRUSHED IT${namePart}! Every habit done today!` };
+  if (percentage >= 60) return { emoji: '🚀', label: `You are flying${namePart}! Keep that momentum going!` };
+  if (percentage > 0) return { emoji: '🔥', label: `Awesome start${namePart}! Keep knocking them out!` };
+  return { emoji: '☀️', label: `Fresh day${namePart}! Ready to score your first win?` };
 }
 
-export default function WeeklyProgressVisualizer({ habits }) {
+export default function WeeklyProgressVisualizer({ habits, userName }) {
   const days = getLast7Days();
   const totalHabits = habits.length;
   const todayStr = getLocalDateString();
@@ -30,15 +38,14 @@ export default function WeeklyProgressVisualizer({ habits }) {
     percentage: 0,
   };
 
-  const mood = getDailyMood(todayStat.percentage, totalHabits);
+  const mood = getDailyMood(todayStat.percentage, totalHabits, userName);
 
   return (
-    <section className="rounded-3xl border border-white/80 bg-white/85 p-5 sm:p-6 shadow-xl shadow-violet-500/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85">
-      {/* Fun Daily Progress Hero Bar */}
-      <div className="mb-6 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-500 p-4 text-white shadow-md shadow-fuchsia-500/20">
+    <section className="rounded-3xl border border-[#e6dac8] bg-[#faf5ec]/85 p-5 sm:p-6 shadow-xl shadow-amber-900/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85">
+      <div className="mb-6 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-500 p-4 text-white shadow-md shadow-fuchsia-500/20 transition-transform duration-300 hover:scale-[1.01]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="text-3xl sm:text-4xl animate-float">{mood.emoji}</span>
+            <span className="text-3xl sm:text-4xl animate-float emoji-hover cursor-default">{mood.emoji}</span>
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-white/80">
                 Today&apos;s Quest
@@ -62,18 +69,18 @@ export default function WeeklyProgressVisualizer({ habits }) {
         </div>
       </div>
 
-      {/* 7-Day Bar Chart */}
       <div className="flex items-center justify-between gap-4 mb-4">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            7-Day Victory Chart 📊
+          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <span>7-Day Victory Chart</span>
+            <span className="emoji-hover">📊</span>
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Hit 100% to earn a crown!
           </p>
         </div>
 
-        <div className="rounded-xl bg-violet-100 px-3 py-1.5 text-right dark:bg-violet-950/70">
+        <div className="rounded-xl bg-violet-100/90 px-3 py-1.5 text-right dark:bg-violet-950/70 transition-transform hover:scale-105">
           <span className="block text-[10px] font-bold uppercase text-violet-600 dark:text-violet-300">
             Weekly Score
           </span>
@@ -97,12 +104,18 @@ export default function WeeklyProgressVisualizer({ habits }) {
               : '';
 
           return (
-            <div key={day.dateStr} className="flex flex-col items-center gap-1 h-full justify-end">
-              <span className="h-4 text-xs leading-none">{badge}</span>
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <div key={day.dateStr} className="group flex flex-col items-center gap-1 h-full justify-end">
+              <span className="h-4 text-xs leading-none emoji-hover-group">{badge}</span>
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                 {totalHabits > 0 ? `${day.percentage}%` : '—'}
               </span>
-              <div className="relative w-full max-w-[40px] flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-end p-0.5">
+              <div
+                className={`relative w-full max-w-[40px] flex-1 rounded-xl overflow-hidden flex items-end p-0.5 shadow-sm transition-transform duration-200 group-hover:scale-105 border ${
+                  day.isToday
+                    ? 'border-slate-800 bg-[#ede3d4] dark:border-amber-300 dark:bg-slate-800'
+                    : 'border-slate-400 bg-[#ede3d4] dark:border-amber-400/80 dark:bg-slate-800'
+                }`}
+              >
                 <div
                   style={{ height: `${day.percentage}%` }}
                   title={`${day.dayShort}: ${day.completedCount}/${totalHabits} completed`}
@@ -119,13 +132,13 @@ export default function WeeklyProgressVisualizer({ habits }) {
                 <span
                   className={`text-xs font-bold ${
                     day.isToday
-                      ? 'text-fuchsia-600 dark:text-fuchsia-400'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'text-fuchsia-600 dark:text-amber-300'
+                      : 'text-slate-700 dark:text-slate-400'
                   }`}
                 >
                   {day.dayShort}
                 </span>
-                <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                <span className="text-[10px] text-slate-500 dark:text-slate-500">
                   {day.dayNum}
                 </span>
               </div>

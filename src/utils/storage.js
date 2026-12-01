@@ -22,23 +22,41 @@ export function saveHabits(habits) {
 }
 
 export function loadSettings() {
+  const prefersDark =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+  const defaults = {
+    theme: prefersDark ? 'dark' : 'light',
+    soundEnabled: true,
+    voiceEnabled: true,
+    voiceName: '',
+    voiceStyle: 'energetic',
+    userName: '',
+  };
+
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.theme === 'dark' || parsed.theme === 'light') {
-        return parsed;
-      }
+      return {
+        theme: parsed.theme === 'dark' || parsed.theme === 'light' ? parsed.theme : defaults.theme,
+        soundEnabled:
+          typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : defaults.soundEnabled,
+        voiceEnabled:
+          typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : defaults.voiceEnabled,
+        voiceName: typeof parsed.voiceName === 'string' ? parsed.voiceName : defaults.voiceName,
+        voiceStyle: ['energetic', 'warm', 'calm'].includes(parsed.voiceStyle)
+          ? parsed.voiceStyle
+          : defaults.voiceStyle,
+        userName: typeof parsed.userName === 'string' ? parsed.userName : defaults.userName,
+      };
     }
   } catch (err) {
     console.error('Failed to load settings from localStorage:', err);
   }
 
-  const prefersDark =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-  return { theme: prefersDark ? 'dark' : 'light' };
+  return defaults;
 }
 
 export function saveSettings(settings) {

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import EmojiPicker from './EmojiPicker';
+import { suggestEmojiForHabit } from '../utils/dateUtils';
 
 const EMOJI_CHOICES = ['💧', '📚', '🏃', '🧘', '💪', '🥗', '🎨', '😴', '🎸', '✨'];
 
@@ -10,13 +12,43 @@ const COLOR_CHOICES = [
   { id: 'sky', bg: 'bg-sky-500', ring: 'ring-sky-400' },
 ];
 
-export default function HabitForm({ onAddHabit, notificationPermission, onRequestNotifications }) {
+export default function HabitForm({
+  onAddHabit,
+  notificationPermission,
+  onRequestNotifications,
+}) {
   const [title, setTitle] = useState('');
-  const [emoji, setEmoji] = useState('💧');
+  const [emoji, setEmoji] = useState('✨');
+  const [isAutoEmoji, setIsAutoEmoji] = useState(true);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [color, setColor] = useState('violet');
   const [scheduledTime, setScheduledTime] = useState('');
-  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderEnabled, setReminderEnabled] = useState(true);
   const [error, setError] = useState('');
+
+  const handleTitleChange = (e) => {
+    const nextTitle = e.target.value;
+    setTitle(nextTitle);
+    if (isAutoEmoji) {
+      setEmoji(suggestEmojiForHabit(nextTitle));
+    }
+    if (error) setError('');
+  };
+
+  const handleTimeChange = (e) => {
+    setScheduledTime(e.target.value);
+    if (error) setError('');
+  };
+
+  const handleSelectEmoji = (item) => {
+    setEmoji(item);
+    setIsAutoEmoji(false);
+  };
+
+  const handleEnableAutoEmoji = () => {
+    setIsAutoEmoji(true);
+    setEmoji(suggestEmojiForHabit(title));
+  };
 
   const handleReminderToggle = () => {
     const nextValue = !reminderEnabled;
@@ -33,73 +65,120 @@ export default function HabitForm({ onAddHabit, notificationPermission, onReques
       setError('Give your habit a fun name first!');
       return;
     }
-    if (reminderEnabled && !scheduledTime) {
-      setError('Pick a time for your 15-minute reminder!');
-      return;
-    }
 
     onAddHabit({
       title: trimmed,
-      emoji,
+      emoji: emoji || suggestEmojiForHabit(trimmed),
       color,
       scheduledTime: scheduledTime || null,
       reminderEnabled: Boolean(scheduledTime && reminderEnabled),
     });
 
     setTitle('');
+    setEmoji('✨');
+    setIsAutoEmoji(true);
+    setShowEmojiPicker(false);
     setScheduledTime('');
-    setReminderEnabled(false);
+    setReminderEnabled(true);
     setError('');
   };
+
+  const isCustomSelected = !EMOJI_CHOICES.includes(emoji);
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-3xl border border-white/80 bg-white/85 p-5 sm:p-6 shadow-xl shadow-violet-500/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85"
+      className="rounded-3xl border border-[#e6dac8] bg-[#faf5ec]/85 p-5 sm:p-6 shadow-xl shadow-amber-900/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85"
     >
-      <h2 className="text-base font-bold text-slate-900 dark:text-white mb-3">
-        Create a New Habit ✨
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+          <span>Create a New Habit</span>
+          <span className="emoji-hover text-xl">{emoji}</span>
+        </h2>
 
-      {/* Emoji + Color Picker Row */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {EMOJI_CHOICES.map((item) => (
+        <button
+          type="button"
+          onClick={handleEnableAutoEmoji}
+          className={`pulse-btn rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer ${
+            isAutoEmoji
+              ? 'bg-violet-600 text-white shadow-xs'
+              : 'bg-[#ede3d4] text-slate-700 hover:bg-violet-100 hover:text-violet-700 dark:bg-slate-800 dark:text-slate-300'
+          }`}
+        >
+          {isAutoEmoji ? '✨ Auto-Emoji On' : '↺ Switch to Auto-Emoji'}
+        </button>
+      </div>
+
+      <div className="mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isCustomSelected && (
+              <span
+                title="Currently selected emoji"
+                className="emoji-hover flex h-9 w-9 items-center justify-center rounded-xl bg-violet-100 text-lg ring-2 ring-violet-500 scale-105 dark:bg-violet-900/60"
+              >
+                {emoji}
+              </span>
+            )}
+
+            {EMOJI_CHOICES.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => handleSelectEmoji(item)}
+                className={`pulse-btn group h-9 w-9 rounded-xl text-lg cursor-pointer ${
+                  emoji === item
+                    ? 'bg-violet-100 ring-2 ring-violet-500 scale-110 dark:bg-violet-900/60'
+                    : 'bg-[#efe6d8] hover:bg-violet-100/80 dark:bg-slate-800 dark:hover:bg-slate-700'
+                }`}
+              >
+                <span className="emoji-hover-group">{item}</span>
+              </button>
+            ))}
+
             <button
-              key={item}
               type="button"
-              onClick={() => setEmoji(item)}
-              className={`h-9 w-9 rounded-xl text-lg transition-all cursor-pointer ${
-                emoji === item
-                  ? 'bg-violet-100 ring-2 ring-violet-500 scale-110 dark:bg-violet-900/60'
-                  : 'bg-slate-100/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700'
+              onClick={() => setShowEmojiPicker((s) => !s)}
+              className={`pulse-btn group inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer ${
+                showEmojiPicker
+                  ? 'border-violet-500 bg-violet-600 text-white'
+                  : 'border-dashed border-violet-300 bg-violet-100/60 text-violet-700 hover:bg-violet-100 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
               }`}
             >
-              {item}
+              <span className="emoji-hover-group">🔍</span>
+              <span>Search Emojis</span>
             </button>
-          ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {COLOR_CHOICES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setColor(c.id)}
+                aria-label={`Choose ${c.id} color`}
+                className={`pulse-btn h-6 w-6 rounded-full ${c.bg} cursor-pointer ${
+                  color === c.id ? `ring-2 ring-offset-2 ring-offset-[#faf5ec] ${c.ring} scale-115 dark:ring-offset-slate-900` : 'opacity-75 hover:opacity-100'
+                }`}
+              />
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {COLOR_CHOICES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setColor(c.id)}
-              aria-label={`Choose ${c.id} color`}
-              className={`h-6 w-6 rounded-full ${c.bg} transition-transform cursor-pointer ${
-                color === c.id ? `ring-2 ring-offset-2 ${c.ring} scale-115 dark:ring-offset-slate-900` : 'opacity-75 hover:opacity-100'
-              }`}
-            />
-          ))}
-        </div>
+        {showEmojiPicker && (
+          <EmojiPicker
+            selectedEmoji={emoji}
+            onSelect={handleSelectEmoji}
+            onClose={() => setShowEmojiPicker(false)}
+          />
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
         <div className="sm:col-span-6">
           <label
             htmlFor="habit-title"
-            className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
           >
             Habit Name
           </label>
@@ -107,39 +186,33 @@ export default function HabitForm({ onAddHabit, notificationPermission, onReques
             id="habit-title"
             type="text"
             value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (error) setError('');
-            }}
-            placeholder="e.g., Drink Water, Read 15 mins, Stretch"
+            onChange={handleTitleChange}
+            placeholder="Try: Martial Arts, Reading, Morning Run..."
             maxLength={80}
-            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-900 placeholder-slate-400 focus:border-fuchsia-500 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+            className="w-full rounded-2xl border border-[#dfd2be] bg-[#f4ede2] px-4 py-2.5 text-sm font-medium text-slate-900 placeholder-slate-400 focus:border-fuchsia-500 focus:bg-[#fffcf7] focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800 dark:placeholder-slate-500"
           />
         </div>
 
         <div className="sm:col-span-3">
           <label
             htmlFor="habit-time"
-            className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
           >
-            Time <span className="font-normal text-slate-400">(optional)</span>
+            Time <span className="font-normal text-slate-500">(optional)</span>
           </label>
           <input
             id="habit-time"
             type="time"
             value={scheduledTime}
-            onChange={(e) => {
-              setScheduledTime(e.target.value);
-              if (error) setError('');
-            }}
-            className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 focus:border-fuchsia-500 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            onChange={handleTimeChange}
+            className="w-full rounded-2xl border border-[#dfd2be] bg-[#f4ede2] px-3 py-2.5 text-sm font-medium text-slate-900 focus:border-fuchsia-500 focus:bg-[#fffcf7] focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
           />
         </div>
 
         <div className="sm:col-span-3">
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-fuchsia-500/25 hover:from-violet-700 hover:to-fuchsia-700 active:scale-95 transition-all cursor-pointer"
+            className="pulse-btn animate-pulse-ring w-full inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-fuchsia-500/25 hover:from-violet-700 hover:to-fuchsia-700 hover:shadow-lg hover:shadow-fuchsia-500/40 cursor-pointer"
           >
             <span>+ Add Habit</span>
           </button>
@@ -154,8 +227,8 @@ export default function HabitForm({ onAddHabit, notificationPermission, onReques
             onChange={handleReminderToggle}
             className="h-4 w-4 rounded border-slate-300 text-fuchsia-600 focus:ring-fuchsia-500 dark:border-slate-600 dark:bg-slate-800"
           />
-          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-            ⏰ Remind me 15 minutes before scheduled time
+          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            ⏰ Remind me when a time is set (15m, 5m &amp; start time)
           </span>
         </label>
 

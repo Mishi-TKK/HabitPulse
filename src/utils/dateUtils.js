@@ -1,6 +1,3 @@
-/**
- * Formats a Date object as a local "YYYY-MM-DD" string (avoids UTC midnight bugs).
- */
 export function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -8,9 +5,6 @@ export function getLocalDateString(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Returns an array of the last 7 days ending today.
- */
 export function getLast7Days() {
   const days = [];
   const today = new Date();
@@ -27,10 +21,6 @@ export function getLast7Days() {
   return days;
 }
 
-/**
- * Dynamically calculates the current active streak from completedDates.
- * Counts backwards from today, or from yesterday if today isn't completed yet.
- */
 export function calculateStreak(completedDates = []) {
   if (!completedDates.length) return 0;
 
@@ -47,7 +37,6 @@ export function calculateStreak(completedDates = []) {
   if (dateSet.has(todayStr)) {
     // Streak includes today
   } else if (dateSet.has(yesterdayStr)) {
-    // Streak is still alive from yesterday
     cursor = yesterday;
   } else {
     return 0;
@@ -62,9 +51,6 @@ export function calculateStreak(completedDates = []) {
   return streak;
 }
 
-/**
- * Formats "HH:mm" (24h) into readable "h:mm AM/PM".
- */
 export function formatTime12h(timeStr) {
   if (!timeStr) return '';
   const [hoursStr, minutesStr] = timeStr.split(':');
@@ -74,28 +60,61 @@ export function formatTime12h(timeStr) {
   return `${displayHour}:${minutesStr} ${period}`;
 }
 
-/**
- * Checks if `now` is within the 15-minute window prior to `scheduledTime` ("HH:mm").
- * Returns minutes remaining (1..15) if inside window, otherwise null.
- */
-export function getReminderMinutesLeft(scheduledTime, now = new Date()) {
+export function getReminderTiming(scheduledTime, now = new Date()) {
   if (!scheduledTime) return null;
 
   const [hours, minutes] = scheduledTime.split(':').map(Number);
   const scheduledDate = new Date(now);
   scheduledDate.setHours(hours, minutes, 0, 0);
 
-  // Handle early morning habits (e.g., 00:05) checked at 23:55 the night before
-  if (scheduledDate < now && hours === 0 && minutes < 15 && now.getHours() === 23) {
+  if (hours === 0 && minutes < 15 && now.getHours() === 23 && now.getMinutes() >= 45) {
     scheduledDate.setDate(scheduledDate.getDate() + 1);
   }
 
-  const diffMs = scheduledDate.getTime() - now.getTime();
-  const fifteenMinsMs = 15 * 60 * 1000;
+  return {
+    scheduledDate,
+    diffMs: scheduledDate.getTime() - now.getTime(),
+  };
+}
 
-  if (diffMs > 0 && diffMs <= fifteenMinsMs) {
-    return Math.max(1, Math.ceil(diffMs / 60000));
+const EMOJI_RULES = [
+  [/\b(martial|karate|judo|taekwondo|kung\s*fu|jiu|mma|aikido|dojo)/i, '🥋'],
+  [/\b(box|kickbox|punch|spar)/i, '🥊'],
+  [/\b(danc|ballet|salsa|zumba)/i, '💃'],
+  [/\b(soccer|football)/i, '⚽'],
+  [/\b(basket)/i, '🏀'],
+  [/\b(tennis|badminton|pickleball)/i, '🎾'],
+  [/\b(golf)/i, '⛳'],
+  [/\b(water|hydrat|drink)/i, '💧'],
+  [/\b(read|book|study|learn|chapter|homework)/i, '📚'],
+  [/\b(run|jog|sprint|cardio|marathon|treadmill)/i, '🏃'],
+  [/\b(walk|hike|steps|stroll)/i, '🚶'],
+  [/\b(meditat|mindful|breath|yoga|zen|calm|relax)/i, '🧘'],
+  [/\b(gym|workout|lift|weight|exercise|pushup|squat|fitness|train)/i, '💪'],
+  [/\b(sleep|bed|nap|rest|wake)/i, '😴'],
+  [/\b(eat|salad|veggie|fruit|healthy|meal|diet|cook|breakfast|lunch|dinner)/i, '🥗'],
+  [/\b(writ|journal|diary|blog|note)/i, '✍️'],
+  [/\b(code|program|dev|laptop|build)/i, '💻'],
+  [/\b(music|guitar|piano|sing|drum|violin|practice)/i, '🎸'],
+  [/\b(art|draw|paint|sketch|design|craft)/i, '🎨'],
+  [/\b(clean|tidy|dish|laundry|vacuum|sweep|declutter)/i, '🧹'],
+  [/\b(brush|teeth|floss|skincare|wash|shower)/i, '🪥'],
+  [/\b(pill|vitamin|meds|medicine|supplement)/i, '💊'],
+  [/\b(money|save|budget|financ|invest)/i, '💰'],
+  [/\b(coffee|tea|matcha)/i, '☕'],
+  [/\b(pray|gratitude|thank|affirm)/i, '🙏'],
+  [/\b(stretch|posture|flex)/i, '🤸'],
+  [/\b(bike|cycl)/i, '🚴'],
+  [/\b(swim)/i, '🏊'],
+  [/\b(dog|cat|pet)/i, '🐾'],
+  [/\b(plant|garden)/i, '🪴'],
+];
+
+export function suggestEmojiForHabit(title = '') {
+  const trimmed = title.trim();
+  if (!trimmed) return '✨';
+  for (const [pattern, emoji] of EMOJI_RULES) {
+    if (pattern.test(trimmed)) return emoji;
   }
-
-  return null;
+  return '✨';
 }
