@@ -285,10 +285,22 @@ export default function App() {
   const handlePreviewVoice = (chosenName, chosenStyle) => {
     if (!soundEnabled) setSoundEnabled(true);
     if (!voiceEnabled) setVoiceEnabled(true);
-    const sampleTitle = habits[0]?.title || 'Martial Arts';
+
+    const todayStr = getLocalDateString();
+    const unfinishedHabit = habits.find((h) => !h.completedDates.includes(todayStr));
     const namePart = userName ? ` ${userName}` : '';
+
+    let previewText;
+    if (unfinishedHabit) {
+      previewText = `Hey${namePart}! It's time for ${unfinishedHabit.title}! Yay, let's do this!`;
+    } else if (habits.length > 0) {
+      previewText = `Hey${namePart}! All your habits are done for today! Yay, way to go!`;
+    } else {
+      previewText = `Hey${namePart}! This is how your habit reminder will sound! Yay, let's do this!`;
+    }
+
     speakReminder(
-      `Hey${namePart}! It's time for ${sampleTitle}! Yay, let's do this!`,
+      previewText,
       availableVoicesRef.current,
       chosenName,
       chosenStyle
