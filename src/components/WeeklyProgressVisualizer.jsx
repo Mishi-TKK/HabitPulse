@@ -17,28 +17,33 @@ function getDailyMood(percentage, totalHabits, userName) {
 }
 
 export default function WeeklyProgressVisualizer({ habits, userName }) {
+  const activeHabits = habits.filter((h) => !h.status || h.status === 'active');
   const days = getLast7Days();
-  const totalHabits = habits.length;
   const todayStr = getLocalDateString();
 
   const dailyStats = days.map((day) => {
     const completedCount = habits.reduce((acc, habit) => {
-      return acc + (habit.completedDates.includes(day.dateStr) ? 1 : 0);
+      return acc + ((habit.completedDates || []).includes(day.dateStr) ? 1 : 0);
     }, 0);
-    const percentage = totalHabits > 0 ? Math.round((completedCount / totalHabits) * 100) : 0;
-    return { ...day, completedCount, percentage };
+    const unfinishedActiveCount = activeHabits.filter(
+      (h) => !(h.completedDates || []).includes(day.dateStr)
+    ).length;
+    const totalForDay = completedCount + unfinishedActiveCount;
+    const percentage = totalForDay > 0 ? Math.round((completedCount / totalForDay) * 100) : 0;
+    return { ...day, completedCount, totalForDay, percentage };
   });
 
-  const totalPossible = totalHabits * 7;
+  const totalPossible = dailyStats.reduce((sum, d) => sum + d.totalForDay, 0);
   const totalCompletedWeek = dailyStats.reduce((sum, d) => sum + d.completedCount, 0);
   const weeklyRate = totalPossible > 0 ? Math.round((totalCompletedWeek / totalPossible) * 100) : 0;
 
   const todayStat = dailyStats.find((d) => d.dateStr === todayStr) || {
     completedCount: 0,
+    totalForDay: 0,
     percentage: 0,
   };
 
-  const mood = getDailyMood(todayStat.percentage, totalHabits, userName);
+  const mood = getDailyMood(todayStat.percentage, todayStat.totalForDay, userName);
 
   return (
     <section className="rounded-3xl border border-[#e6dac8] bg-[#faf5ec]/85 p-5 sm:p-6 shadow-xl shadow-amber-900/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85">
@@ -56,7 +61,7 @@ export default function WeeklyProgressVisualizer({ habits, userName }) {
           <div className="text-right shrink-0">
             <span className="text-2xl font-black">{todayStat.percentage}%</span>
             <p className="text-[11px] font-semibold text-white/85">
-              {todayStat.completedCount}/{totalHabits} done
+              {todayStat.completedCount}/{todayStat.totalForDay} done
             </p>
           </div>
         </div>
@@ -93,7 +98,7 @@ export default function WeeklyProgressVisualizer({ habits, userName }) {
       <div className="grid grid-cols-7 gap-2 sm:gap-3 items-end h-36 pt-2">
         {dailyStats.map((day) => {
           const badge =
-            totalHabits === 0
+            day.totalForDay === 0
               ? ''
               : day.percentage === 100
               ? '👑'
@@ -107,7 +112,7 @@ export default function WeeklyProgressVisualizer({ habits, userName }) {
             <div key={day.dateStr} className="group flex flex-col items-center gap-1 h-full justify-end">
               <span className="h-4 text-xs leading-none emoji-hover-group">{badge}</span>
               <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                {totalHabits > 0 ? `${day.percentage}%` : '—'}
+                {day.totalForDay > 0 ? `${day.percentage}%` : '—'}
               </span>
               <div
                 className={`relative w-full max-w-[40px] flex-1 rounded-xl overflow-hidden flex items-end p-0.5 shadow-sm transition-transform duration-200 group-hover:scale-105 border ${
@@ -118,9 +123,9 @@ export default function WeeklyProgressVisualizer({ habits, userName }) {
               >
                 <div
                   style={{ height: `${day.percentage}%` }}
-                  title={`${day.dayShort}: ${day.completedCount}/${totalHabits} completed`}
+                  title={`${day.dayShort}: ${day.completedCount}/${day.totalForDay} completed`}
                   className={`w-full rounded-lg transition-all duration-500 ${
-                    day.percentage === 100 && totalHabits > 0
+                    day.percentage === 100 && day.totalForDay > 0
                       ? 'bg-gradient-to-t from-emerald-500 to-teal-400 shadow-sm'
                       : day.isToday
                       ? 'bg-gradient-to-t from-violet-600 to-fuchsia-500'

@@ -1,16 +1,33 @@
 import HabitCard from './HabitCard';
+import { getLocalDateString, getTimeOfDayBucket } from '../utils/dateUtils';
 
-export default function HabitList({ habits, onToggleHabit, onUpdateHabit, onDeleteHabit }) {
-  const sortedHabits = [...habits].sort((a, b) => {
-    if (a.scheduledTime && b.scheduledTime) {
-      return a.scheduledTime.localeCompare(b.scheduledTime);
-    }
-    if (a.scheduledTime) return -1;
-    if (b.scheduledTime) return 1;
-    return 0;
-  });
+const GROUPS = [
+  { id: 'morning', label: '🌅 Morning' },
+  { id: 'afternoon', label: '☀️ Afternoon' },
+  { id: 'evening', label: '🌙 Evening' },
+  { id: 'anytime', label: '✨ Anytime' },
+];
 
-  if (habits.length === 0) {
+export default function HabitList({
+  habits,
+  availableFreezes,
+  onToggleHabit,
+  onUpdateHabit,
+  onDeleteHabit,
+  onClearCompleted,
+  onStartTimer,
+  onFreezeHabit,
+  onUnfreezeHabit,
+  onPauseHabit,
+  onMasterHabit,
+}) {
+  const todayStr = getLocalDateString();
+  const activeHabits = habits.filter((h) => !h.status || h.status === 'active');
+  const completedTodayCount = activeHabits.filter((h) =>
+    (h.completedDates || []).includes(todayStr)
+  ).length;
+
+  if (activeHabits.length === 0) {
     return (
       <div className="rounded-3xl border-2 border-dashed border-[#dacbb5] bg-[#faf5ec]/75 p-10 text-center dark:border-slate-800 dark:bg-slate-900/50">
         <p className="text-4xl mb-2 animate-float emoji-hover">✨</p>
@@ -25,24 +42,61 @@ export default function HabitList({ habits, onToggleHabit, onUpdateHabit, onDele
   }
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between px-1">
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <h2 className="text-base font-bold text-slate-900 dark:text-white">
-          Today&apos;s Lineup ({habits.length}) <span className="emoji-hover">🎯</span>
+          Today&apos;s Lineup ({activeHabits.length}) <span className="emoji-hover">🎯</span>
         </h2>
+
+        <div className="flex items-center gap-2">
+          {completedTodayCount > 0 && (
+            <button
+              type="button"
+              onClick={onClearCompleted}
+              title="Clear completed habits from Today (keeps them in History!)"
+              className="pulse-btn rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/80 dark:text-emerald-300 cursor-pointer"
+            >
+              🧹 Clear Done ({completedTodayCount})
+            </button>
+          )}
+          <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800 dark:bg-sky-950/80 dark:text-sky-300">
+            🧊 {availableFreezes} Freeze{availableFreezes === 1 ? '' : 's'} Ready
+          </span>
+        </div>
       </div>
 
-      <div className="space-y-3">
-        {sortedHabits.map((habit) => (
-          <HabitCard
-            key={habit.id}
-            habit={habit}
-            onToggle={onToggleHabit}
-            onUpdate={onUpdateHabit}
-            onDelete={onDeleteHabit}
-          />
-        ))}
-      </div>
+      {GROUPS.map((group) => {
+        const items = activeHabits
+          .filter((h) => getTimeOfDayBucket(h.scheduledTime) === group.id)
+          .sort((a, b) => (a.scheduledTime || '').localeCompare(b.scheduledTime || ''));
+
+        if (items.length === 0) return null;
+
+        return (
+          <div key={group.id} className="space-y-2.5">
+            <h3 className="px-1 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              {group.label}
+            </h3>
+            <div className="space-y-3">
+              {items.map((habit) => (
+                <HabitCard
+                  key={habit.id}
+                  habit={habit}
+                  availableFreezes={availableFreezes}
+                  onToggle={onToggleHabit}
+                  onUpdate={onUpdateHabit}
+                  onDelete={onDeleteHabit}
+                  onStartTimer={onStartTimer}
+                  onFreeze={onFreezeHabit}
+                  onUnfreeze={onUnfreezeHabit}
+                  onPause={onPauseHabit}
+                  onMaster={onMasterHabit}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </section>
   );
 }

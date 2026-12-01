@@ -3,9 +3,12 @@ import AppHeader from './components/AppHeader';
 import WeeklyProgressVisualizer from './components/WeeklyProgressVisualizer';
 import HabitForm from './components/HabitForm';
 import HabitList from './components/HabitList';
+import HistoryView from './components/HistoryView';
+import BadgesView from './components/BadgesView';
+import FocusTimerModal from './components/FocusTimerModal';
 import CelebrationOverlay from './components/CelebrationOverlay';
 import ReminderBanner from './components/ReminderBanner';
-import { getLocalDateString, getReminderTiming } from './utils/dateUtils';
+import { getDateRange, getLocalDateString, getReminderTiming } from './utils/dateUtils';
 import { loadHabits, loadSettings, saveHabits, saveSettings } from './utils/storage';
 
 const FLOATING_BG_ITEMS = [
@@ -173,6 +176,21 @@ function stopSpeech() {
   }
 }
 
+function buildUnfrozenUpdates(habit) {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = getLocalDateString(yesterday);
+  const bridged = habit.frozenSince ? getDateRange(habit.frozenSince, yesterdayStr) : [];
+  const mergedFrozen = Array.from(new Set([...(habit.frozenDates || []), ...bridged]));
+
+  return {
+    isFrozen: false,
+    frozenSince: null,
+    frozenDates: mergedFrozen,
+    reminderProgress: null,
+  };
+}
+
 export default function App() {
   const initialSettings = useRef(loadSettings());
   const [habits, setHabits] = useState(() => loadHabits());
@@ -182,6 +200,16 @@ export default function App() {
   const [voiceName, setVoiceName] = useState(() => initialSettings.current.voiceName);
   const [voiceStyle, setVoiceStyle] = useState(() => initialSettings.current.voiceStyle);
   const [userName, setUserName] = useState(() => initialSettings.current.userName);
+  const [focusSessionsCompleted, setFocusSessionsCompleted] = useState(
+    () => initialSettings.current.focusSessionsCompleted
+  );
+  const [revivedCount, setRevivedCount] = useState(() => initialSettings.current.revivedCount);
+  const [freezesUsedCount, setFreezesUsedCount] = useState(
+    () => initialSettings.current.freezesUsedCount
+  );
+
+  const [activeTab, setActiveTab] = useState('today');
+  const [timerSession, setTimerSession] = useState(null);
   const [nameInput, setNameInput] = useState('');
   const [hideNamePrompt, setHideNamePrompt] = useState(false);
 
@@ -199,6 +227,7 @@ export default function App() {
     typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   const habitsRef = useRef(habits);
+  const activeAlertRef = useRef(activeAlert);
   const soundEnabledRef = useRef(soundEnabled);
   const voiceEnabledRef = useRef(voiceEnabled);
   const voiceNameRef = useRef(voiceName);
@@ -206,6 +235,13 @@ export default function App() {
   const userNameRef = useRef(userName);
   const availableVoicesRef = useRef(availableVoices);
   const celebrationTimerRef = useRef(null);
+
+  const totalCompletions = habits.reduce((sum, h) => sum + (h.completedDates?.length || 0), 0);
+  const availableFreezes = Math.max(0, 3 + Math.floor(totalCompletions / 7) - freezesUsedCount);
+
+  useEffect(() => {
+    activeAlertRef.current = activeAlert;
+  }, [activeAlert]);
 
   useEffect(() => {
     if (!speechSupported) return;
@@ -238,8 +274,45 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    saveSettings({ theme, soundEnabled, voiceEnabled, voiceName, voiceStyle, userName });
-  }, [theme, soundEnabled, voiceEnabled, voiceName, voiceStyle, userName]);
+    saveSettings({
+      theme,
+      soundEnabled,
+      voiceEnabled,
+      voiceName,
+      voiceStyle,
+      userName,
+      focusSessionsCompleted,
+      revivedCount,
+      freezesUsedCount,
+    });
+  }, [
+    theme,
+    soundEnabled,
+    voiceEnabled,
+    voiceName,
+    voiceStyle,
+    userName,
+    focusSessionsCompleted,
+    revivedCount,
+    freezesUsedCount,
+  ]);
+
+  const triggerCelebration = useCallback((title, emoji = '🎉') => {
+    if (soundEnabledRef.current) {
+      playCelebrationSound();
+    }
+    if (celebrationTimerRef.current) {
+      clearTimeout(celebrationTimerRef.current);
+    }
+    setCelebration({
+      id: Date.now(),
+      habitTitle: title,
+      emoji,
+    });
+    celebrationTimerRef.current = setTimeout(() => {
+      setCelebration(null);
+    }, 3200);
+  }, []);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -285,9 +358,10 @@ export default function App() {
   const handlePreviewVoice = (chosenName, chosenStyle) => {
     if (!soundEnabled) setSoundEnabled(true);
     if (!voiceEnabled) setVoiceEnabled(true);
-
     const todayStr = getLocalDateString();
-    const unfinishedHabit = habits.find((h) => !h.completedDates.includes(todayStr));
+    const unfinishedHabit = habits.find(
+      (h) => (!h.status || h.status === 'active') && !(h.completedDates || []).includes(todayStr)
+    );
     const namePart = userName ? ` ${userName}` : '';
 
     let previewText;
@@ -335,8 +409,10 @@ export default function App() {
     const updatesById = new Map();
 
     for (const habit of currentHabits) {
+      if (habit.status && habit.status !== 'active') continue;
+      if (habit.isFrozen) continue;
       if (!habit.reminderEnabled || !habit.scheduledTime) continue;
-      if (habit.completedDates.includes(todayStr)) continue;
+      if ((habit.completedDates || []).includes(todayStr)) continue;
 
       const timing = getReminderTiming(habit.scheduledTime, now);
       if (!timing) continue;
@@ -477,8 +553,12 @@ export default function App() {
       color,
       scheduledTime,
       reminderEnabled,
+      status: 'active',
+      isFrozen: false,
+      frozenSince: null,
       createdAt: getLocalDateString(),
       completedDates: [],
+      frozenDates: [],
       reminderProgress: null,
     };
     setHabits((prev) => [newHabit, ...prev]);
@@ -491,6 +571,37 @@ export default function App() {
   };
 
   const handleDeleteHabit = (id) => {
+    const todayStr = getLocalDateString();
+    setHabits((prev) =>
+      prev.flatMap((habit) => {
+        if (habit.id !== id) return [habit];
+        if ((habit.completedDates || []).length > 0) {
+          return [{ ...habit, status: 'archived', isFrozen: false, archivedAt: todayStr }];
+        }
+        return [];
+      })
+    );
+    if (activeAlert?.habitId === id) {
+      stopSpeech();
+      setActiveAlert(null);
+    }
+  };
+
+  const handleClearCompletedToday = () => {
+    const todayStr = getLocalDateString();
+    setHabits((prev) =>
+      prev.map((h) => {
+        const isActive = !h.status || h.status === 'active';
+        const doneToday = (h.completedDates || []).includes(todayStr);
+        if (isActive && doneToday) {
+          return { ...h, status: 'archived', isFrozen: false, archivedAt: todayStr };
+        }
+        return h;
+      })
+    );
+  };
+
+  const handlePermanentDeleteHabit = (id) => {
     setHabits((prev) => prev.filter((habit) => habit.id !== id));
     if (activeAlert?.habitId === id) {
       stopSpeech();
@@ -498,47 +609,164 @@ export default function App() {
     }
   };
 
-  const handleToggleHabit = (id) => {
-    const todayStr = getLocalDateString();
-    const targetHabit = habits.find((h) => h.id === id);
-    if (!targetHabit) return;
+  const markHabitCompletedForDate = useCallback(
+    (id, dateStr) => {
+      const todayStr = getLocalDateString();
+      const targetHabit = habitsRef.current.find((h) => h.id === id);
+      if (!targetHabit) return;
 
-    const isCheckingOn = !targetHabit.completedDates.includes(todayStr);
+      if (targetHabit.isFrozen && targetHabit.frozenSince === todayStr && dateStr === todayStr) {
+        setFreezesUsedCount((c) => Math.max(0, c - 1));
+      }
+
+      setHabits((prev) =>
+        prev.map((habit) => {
+          if (habit.id !== id) return habit;
+          const completed = habit.completedDates || [];
+          const nextCompleted = completed.includes(dateStr) ? completed : [...completed, dateStr];
+          const unfrozenFields = habit.isFrozen ? buildUnfrozenUpdates(habit) : {};
+          return {
+            ...habit,
+            ...unfrozenFields,
+            completedDates: nextCompleted,
+          };
+        })
+      );
+
+      if (dateStr === todayStr) {
+        if (activeAlertRef.current?.habitId === id) {
+          stopSpeech();
+          setActiveAlert(null);
+        }
+        triggerCelebration(targetHabit.title, targetHabit.emoji || '🎉');
+      }
+    },
+    [triggerCelebration]
+  );
+
+  const handleToggleDate = useCallback(
+    (id, dateStr) => {
+      const targetHabit = habitsRef.current.find((h) => h.id === id);
+      if (!targetHabit) return;
+
+      const isCheckingOn = !(targetHabit.completedDates || []).includes(dateStr);
+      if (isCheckingOn) {
+        markHabitCompletedForDate(id, dateStr);
+        return;
+      }
+
+      setHabits((prev) =>
+        prev.map((habit) => {
+          if (habit.id !== id) return habit;
+          return {
+            ...habit,
+            completedDates: (habit.completedDates || []).filter((d) => d !== dateStr),
+          };
+        })
+      );
+    },
+    [markHabitCompletedForDate]
+  );
+
+  const handleToggleHabit = useCallback(
+    (id) => {
+      handleToggleDate(id, getLocalDateString());
+    },
+    [handleToggleDate]
+  );
+
+  const handleFreezeHabit = (id) => {
+    if (availableFreezes <= 0) return;
+    const todayStr = getLocalDateString();
+    setFreezesUsedCount((c) => c + 1);
+    setHabits((prev) =>
+      prev.map((h) =>
+        h.id === id ? { ...h, isFrozen: true, frozenSince: todayStr } : h
+      )
+    );
+  };
+
+  const handleUnfreezeHabit = (id, markDone = false) => {
+    const target = habitsRef.current.find((h) => h.id === id);
+    if (!target) return;
+
+    const todayStr = getLocalDateString();
+    if (markDone) {
+      markHabitCompletedForDate(id, todayStr);
+      return;
+    }
+
+    if (target.frozenSince === todayStr) {
+      setFreezesUsedCount((c) => Math.max(0, c - 1));
+    }
 
     setHabits((prev) =>
-      prev.map((habit) => {
-        if (habit.id !== id) return habit;
-        const alreadyCompleted = habit.completedDates.includes(todayStr);
-        return {
-          ...habit,
-          completedDates: alreadyCompleted
-            ? habit.completedDates.filter((d) => d !== todayStr)
-            : [...habit.completedDates, todayStr],
-        };
-      })
+      prev.map((h) => (h.id === id ? { ...h, ...buildUnfrozenUpdates(h) } : h))
     );
 
-    if (isCheckingOn) {
-      if (activeAlert?.habitId === id) {
-        stopSpeech();
-        setActiveAlert(null);
-      }
-      if (soundEnabled) {
-        playCelebrationSound();
-      }
-      if (celebrationTimerRef.current) {
-        clearTimeout(celebrationTimerRef.current);
-      }
-      setCelebration({
-        id: Date.now(),
-        habitTitle: targetHabit.title,
-        emoji: targetHabit.emoji || '🎉',
-      });
-      celebrationTimerRef.current = setTimeout(() => {
-        setCelebration(null);
-      }, 3200);
+    if (soundEnabledRef.current) {
+      playCelebrationSound();
+    }
+    setActiveAlert({
+      habitId: id,
+      title: target.title,
+      emoji: target.emoji || '🔥',
+      minutesLeft: 0,
+      stage: 'unfrozen',
+    });
+  };
+
+  const handlePauseHabit = (id, reason) => {
+    setHabits((prev) =>
+      prev.map((h) =>
+        h.id === id
+          ? { ...h, status: 'paused', isFrozen: false, pauseReason: reason, pausedAt: getLocalDateString() }
+          : h
+      )
+    );
+  };
+
+  const handleMasterHabit = (id) => {
+    const target = habits.find((h) => h.id === id);
+    setHabits((prev) =>
+      prev.map((h) =>
+        h.id === id
+          ? { ...h, status: 'mastered', isFrozen: false, masteredAt: getLocalDateString() }
+          : h
+      )
+    );
+    if (target) {
+      triggerCelebration(`Mastered: ${target.title}!`, '🏆');
     }
   };
+
+  const handleReviveHabit = (id) => {
+    setRevivedCount((c) => c + 1);
+    setHabits((prev) =>
+      prev.map((h) =>
+        h.id === id ? { ...h, status: 'active', isFrozen: false, reminderProgress: null } : h
+      )
+    );
+    setActiveTab('today');
+  };
+
+  const handleRestartMastered = (id) => {
+    setHabits((prev) =>
+      prev.map((h) =>
+        h.id === id ? { ...h, status: 'active', isFrozen: false, reminderProgress: null } : h
+      )
+    );
+    setActiveTab('today');
+  };
+
+  const handleCompleteFocusTimer = useCallback(
+    (habitId) => {
+      setFocusSessionsCompleted((c) => c + 1);
+      setTimerSession(null);
+      markHabitCompletedForDate(habitId, getLocalDateString());
+    },
+    [markHabitCompletedForDate]
+  );
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#efe5d8] via-[#f1e4dc] to-[#e8dfee] dark:from-slate-950 dark:via-indigo-950/70 dark:to-fuchsia-950/40 transition-colors duration-300">
@@ -576,7 +804,7 @@ export default function App() {
         ))}
       </div>
 
-      <main className="relative z-10 mx-auto max-w-3xl px-4 py-8 sm:px-6 space-y-6">
+      <main className="relative z-10 mx-auto max-w-3xl px-4 py-8 sm:px-6 space-y-5">
         <AppHeader
           userName={userName}
           onSaveUserName={setUserName}
@@ -641,21 +869,85 @@ export default function App() {
           </form>
         )}
 
-        <WeeklyProgressVisualizer habits={habits} userName={userName} />
+        <nav
+          aria-label="HabitPulse sections"
+          className="grid grid-cols-3 gap-2 rounded-2xl border border-[#e6dac8] bg-[#faf5ec]/85 p-1.5 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85"
+        >
+          {[
+            { id: 'today', emoji: '🎯', label: 'Today' },
+            { id: 'history', emoji: '📜', label: 'History' },
+            { id: 'badges', emoji: '🏅', label: 'Trophies' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`pulse-btn group flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs sm:text-sm font-bold cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md shadow-fuchsia-500/20'
+                  : 'text-slate-700 hover:bg-[#efe6d8] dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span className="emoji-hover-group">{tab.emoji}</span>
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </nav>
 
-        <HabitForm
-          onAddHabit={handleAddHabit}
-          notificationPermission={notificationPermission}
-          onRequestNotifications={handleRequestNotifications}
-        />
+        {activeTab === 'today' && (
+          <div className="space-y-6">
+            <WeeklyProgressVisualizer habits={habits} userName={userName} />
 
-        <HabitList
-          habits={habits}
-          onToggleHabit={handleToggleHabit}
-          onUpdateHabit={handleUpdateHabit}
-          onDeleteHabit={handleDeleteHabit}
-        />
+            <HabitForm
+              onAddHabit={handleAddHabit}
+              notificationPermission={notificationPermission}
+              onRequestNotifications={handleRequestNotifications}
+            />
+
+            <HabitList
+              habits={habits}
+              availableFreezes={availableFreezes}
+              onToggleHabit={handleToggleHabit}
+              onUpdateHabit={handleUpdateHabit}
+              onDeleteHabit={handleDeleteHabit}
+              onClearCompleted={handleClearCompletedToday}
+              onStartTimer={(habit, minutes) => setTimerSession({ habit, minutes })}
+              onFreezeHabit={handleFreezeHabit}
+              onUnfreezeHabit={handleUnfreezeHabit}
+              onPauseHabit={handlePauseHabit}
+              onMasterHabit={handleMasterHabit}
+            />
+          </div>
+        )}
+
+        {activeTab === 'history' && (
+          <HistoryView
+            habits={habits}
+            onToggleDate={handleToggleDate}
+            onReviveHabit={handleReviveHabit}
+            onRestartMastered={handleRestartMastered}
+            onDeleteForever={handlePermanentDeleteHabit}
+            onOpenTodayTab={() => setActiveTab('today')}
+          />
+        )}
+
+        {activeTab === 'badges' && (
+          <BadgesView
+            habits={habits}
+            availableFreezes={availableFreezes}
+            totalCompletions={totalCompletions}
+            focusSessionsCompleted={focusSessionsCompleted}
+            revivedCount={revivedCount}
+          />
+        )}
       </main>
+
+      <FocusTimerModal
+        habit={timerSession?.habit}
+        initialMinutes={timerSession?.minutes || 5}
+        onComplete={handleCompleteFocusTimer}
+        onClose={() => setTimerSession(null)}
+      />
 
       <CelebrationOverlay celebration={celebration} userName={userName} />
       <ReminderBanner

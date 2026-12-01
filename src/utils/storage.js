@@ -33,6 +33,9 @@ export function loadSettings() {
     voiceName: '',
     voiceStyle: 'energetic',
     userName: '',
+    focusSessionsCompleted: 0,
+    revivedCount: 0,
+    freezesUsedCount: 0,
   };
 
   try {
@@ -50,6 +53,11 @@ export function loadSettings() {
           ? parsed.voiceStyle
           : defaults.voiceStyle,
         userName: typeof parsed.userName === 'string' ? parsed.userName : defaults.userName,
+        focusSessionsCompleted:
+          typeof parsed.focusSessionsCompleted === 'number' ? parsed.focusSessionsCompleted : 0,
+        revivedCount: typeof parsed.revivedCount === 'number' ? parsed.revivedCount : 0,
+        freezesUsedCount:
+          typeof parsed.freezesUsedCount === 'number' ? parsed.freezesUsedCount : 0,
       };
     }
   } catch (err) {

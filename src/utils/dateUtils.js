@@ -5,6 +5,23 @@ export function getLocalDateString(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+export function getDateRange(startStr, endStr) {
+  if (!startStr || !endStr || startStr > endStr) return [];
+  const [sy, sm, sd] = startStr.split('-').map(Number);
+  const [ey, em, ed] = endStr.split('-').map(Number);
+  const cursor = new Date(sy, sm - 1, sd);
+  const end = new Date(ey, em - 1, ed);
+
+  const dates = [];
+  let guard = 0;
+  while (cursor <= end && guard < 365) {
+    dates.push(getLocalDateString(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+    guard += 1;
+  }
+  return dates;
+}
+
 export function getLast7Days() {
   const days = [];
   const today = new Date();
@@ -21,34 +38,80 @@ export function getLast7Days() {
   return days;
 }
 
-export function calculateStreak(completedDates = []) {
-  if (!completedDates.length) return 0;
-
-  const dateSet = new Set(completedDates);
+export function calculateStreak(
+  completedDates = [],
+  frozenDates = [],
+  isFrozen = false,
+  frozenSince = null
+) {
   const today = new Date();
   const todayStr = getLocalDateString(today);
+
+  const completedSet = new Set(completedDates);
+  const frozenSet = new Set(frozenDates);
+  if (isFrozen && frozenSince) {
+    for (const d of getDateRange(frozenSince, todayStr)) {
+      frozenSet.add(d);
+    }
+  }
+
+  const aliveSet = new Set([...completedSet, ...frozenSet]);
+  if (!aliveSet.size) return 0;
 
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const yesterdayStr = getLocalDateString(yesterday);
 
   let cursor = new Date(today);
-
-  if (dateSet.has(todayStr)) {
+  if (aliveSet.has(todayStr)) {
     // Streak includes today
-  } else if (dateSet.has(yesterdayStr)) {
+  } else if (aliveSet.has(yesterdayStr)) {
     cursor = yesterday;
   } else {
     return 0;
   }
 
   let streak = 0;
-  while (dateSet.has(getLocalDateString(cursor))) {
-    streak += 1;
+  while (aliveSet.has(getLocalDateString(cursor))) {
+    const dStr = getLocalDateString(cursor);
+    if (completedSet.has(dStr)) {
+      streak += 1;
+    }
     cursor.setDate(cursor.getDate() - 1);
   }
 
   return streak;
+}
+
+export function calculateBestStreak(completedDates = [], frozenDates = []) {
+  const completedSet = new Set(completedDates);
+  const aliveDates = Array.from(new Set([...completedDates, ...frozenDates])).sort();
+  if (!aliveDates.length) return 0;
+
+  let best = 0;
+  let current = 0;
+  let prevTime = null;
+
+  for (const dateStr of aliveDates) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const curDate = new Date(y, m - 1, d);
+    const curTime = curDate.getTime();
+
+    if (prevTime !== null) {
+      const diffDays = Math.round((curTime - prevTime) / (24 * 60 * 60 * 1000));
+      if (diffDays !== 1) {
+        current = 0;
+      }
+    }
+
+    if (completedSet.has(dateStr)) {
+      current += 1;
+      if (current > best) best = current;
+    }
+    prevTime = curTime;
+  }
+
+  return best;
 }
 
 export function formatTime12h(timeStr) {
@@ -58,6 +121,33 @@ export function formatTime12h(timeStr) {
   const period = hours >= 12 ? 'PM' : 'AM';
   const displayHour = hours % 12 || 12;
   return `${displayHour}:${minutesStr} ${period}`;
+}
+
+export function getTimeOfDayBucket(scheduledTime) {
+  if (!scheduledTime) return 'anytime';
+  const hour = Number(scheduledTime.split(':')[0]);
+  if (hour >= 5 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 17) return 'afternoon';
+  return 'evening';
+}
+
+export function getMonthCalendarCells(year, monthIndex) {
+  const firstDay = new Date(year, monthIndex, 1);
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const startWeekday = firstDay.getDay();
+
+  const cells = [];
+  for (let i = 0; i < startWeekday; i++) {
+    cells.push(null);
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateObj = new Date(year, monthIndex, d);
+    cells.push({
+      dayNum: d,
+      dateStr: getLocalDateString(dateObj),
+    });
+  }
+  return cells;
 }
 
 export function getReminderTiming(scheduledTime, now = new Date()) {
@@ -74,6 +164,60 @@ export function getReminderTiming(scheduledTime, now = new Date()) {
   return {
     scheduledDate,
     diffMs: scheduledDate.getTime() - now.getTime(),
+  };
+}
+
+export function getCoachTip(reasonText = '') {
+  const text = reasonText.trim().toLowerCase();
+  if (!text) return null;
+
+  if (/wrong time|schedule|morning|evening|night|late|early/i.test(text)) {
+    return {
+      title: 'Try Habit Stacking + Reschedule!',
+      tip: 'Attach this habit right after something you already do daily (like morning coffee or brushing your teeth), and move the time below!',
+      suggestTimer: false,
+    };
+  }
+  if (/tired|sleep|exhaust|energy|fatigue|drain/i.test(text)) {
+    return {
+      title: 'Match Your Energy Peak',
+      tip: 'Low energy makes habits feel 10x harder! Try shifting this to the morning or doing a super gentle 2-minute version today.',
+      suggestTimer: true,
+    };
+  }
+  if (/sick|ill|pain|hurt|injur|travel|vacation|holiday|away/i.test(text)) {
+    return {
+      title: 'Rest & Protect Without Guilt',
+      tip: 'Life happens! Use a 🧊 Streak Freeze to protect your progress, or pause guilt-free—you can revive it in 1 click when you are back!',
+      suggestTimer: false,
+    };
+  }
+  if (/boring|bored|hate|dread|motivat|fun/i.test(text)) {
+    return {
+      title: 'Try Temptation Bundling!',
+      tip: 'Pair this habit with something you genuinely love—listen to your favorite playlist or podcast ONLY while doing this habit!',
+      suggestTimer: true,
+    };
+  }
+  if (/busy|time|work|rush|overwhelm|hard|difficult/i.test(text)) {
+    return {
+      title: 'Use the 2-Minute Rule',
+      tip: 'Shrink the habit until it feels effortless—do just 2 minutes or 1 small step today. Keeping the rhythm alive beats intensity!',
+      suggestTimer: true,
+    };
+  }
+  if (/forget|remember|distract|phone/i.test(text)) {
+    return {
+      title: 'Make the Cue Obvious',
+      tip: 'Turn on the 15m + 5m Bell & Voice Reminder, and leave your gear (book, mat, shoes) somewhere you will literally trip over it!',
+      suggestTimer: false,
+    };
+  }
+
+  return {
+    title: 'Small Steps Beat Big Intentions',
+    tip: 'Every obstacle is helpful data! Try shrinking this habit to a 2-minute version, rescheduling to a calmer hour, or pausing guilt-free until ready.',
+    suggestTimer: true,
   };
 }
 
